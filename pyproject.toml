@@ -1,0 +1,74 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hookgate"
+version = "0.1.0"
+description = "Шлюз вебхуків: перевірка підписів, ідемпотентний прийом і гарантована доставка з повторами"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "sqlalchemy>=2.0",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.7",
+  "httpx>=0.27",
+  # cryptography 49+ ships macOS wheels for Apple silicon only: Intel Macs stay on 48, which
+  # has universal2 wheels, instead of compiling Rust and OpenSSL during make install. The
+  # advisories fixed in 49-50 concern X.509 chain verification and PKCS#7 decryption, which
+  # hookgate does not use (it uses Fernet and ECDSA verification only).
+  "cryptography>=43; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+  "cryptography>=43,<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "prometheus-client>=0.20",
+  "typer>=0.12",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "hypothesis>=6.100",
+  "ruff>=0.5",
+  "mypy>=1.10",
+]
+
+[project.scripts]
+hookgate = "hookgate.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hookgate"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+
+[tool.coverage.run]
+source = ["hookgate"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
+# Cyrillic in strings is intentional.
+ignore = ["RUF001", "RUF002", "RUF003", "SIM108"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S311", "S324", "S603", "S607"]
+"src/hookgate/cli.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true
