@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Мертві листи · hookgate{% endblock %}
+{% block content %}
+<h1>Мертві листи</h1>
+<p class="muted">Доставки, для яких скінчилися спроби. Після того як отримувача виправлено, їх можна надіслати знову: по одній або всі одразу на сторінці «Огляд».</p>
+<table>
+  <tr><th>Коли здалися</th><th>Отримувач</th><th>Подія</th><th>Спроб</th><th>Остання помилка</th><th></th></tr>
+  {% for d in deliveries %}
+  <tr>
+    <td>{{ d.dead_at|dt }}</td>
+    <td>{{ d.destination.name }}</td>
+    <td><a href="/events/{{ d.event_id }}">{{ d.event.event_type }}</a><div class="muted">{{ d.event_id }}</div></td>
+    <td>{{ d.attempts }}</td>
+    <td class="wrap">{{ d.last_error or "—" }}</td>
+    <td>{% if key.scope == "admin" %}<form method="post" action="/deliveries/{{ d.id }}/retry"><button>Ще раз</button></form>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Порожньо: усе доставлено або ще доставляється.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
