@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Події · hookgate{% endblock %}
+{% block content %}
+<h1>Події</h1>
+<form method="get" class="filters">
+  <select name="source"><option value="">усі джерела</option>{% for slug in slugs %}<option value="{{ slug }}" {{ "selected" if slug == source else "" }}>{{ slug }}</option>{% endfor %}</select>
+  <button>Показати</button>
+</form>
+<table>
+  <tr><th>Отримано</th><th>Джерело</th><th>Тип</th><th>Ключ провайдера</th><th>Доставки</th></tr>
+  {% for e in events %}
+  <tr>
+    <td><a href="/events/{{ e.id }}">{{ e.received_at|dt }}</a><div class="muted">{{ e.id }}</div></td>
+    <td>{{ e.source.slug }}</td>
+    <td>{{ e.event_type }}</td>
+    <td class="wrap">{{ e.external_id }}</td>
+    <td>{% for d in e.deliveries %}<span class="pill {{ {'delivered': 'ok', 'pending': 'warn', 'dead': 'bad'}[d.status] }}">{{ {'delivered': 'доставлено', 'pending': 'чекає', 'dead': 'мертвий'}[d.status] }}</span> {% else %}<span class="muted">нікому</span>{% endfor %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Подій ще немає.</td></tr>
+  {% endfor %}
+</table>
+{% if next_before %}<p><a href="/events?source={{ source }}&before={{ next_before }}">Старіші →</a></p>{% endif %}
+{% endblock %}
