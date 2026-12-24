@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="tiles">
+  <div><b>{{ counts.events_24h }}</b><span>подій за добу</span></div>
+  <div><b>{{ counts.delivered_24h }}</b><span>доставлено з подій доби</span></div>
+  <div><b>{{ counts.pending }}</b><span>чекають{% if counts.oldest_pending_s %}, найстаріша {{ (counts.oldest_pending_s // 60)|int }} хв{% endif %}</span></div>
+  <div class="{{ 'bad' if counts.dead else '' }}"><b>{{ counts.dead }}</b><span>мертвих листів</span></div>
+  <div class="{{ 'bad' if counts.rejected_24h else '' }}"><b>{{ counts.rejected_24h }}</b><span>відхилено за добу</span></div>
+</section>
+
+<h2>Отримувачі</h2>
+<table>
+  <tr><th>Назва</th><th>Адреса</th><th>Стан</th><th>Черга</th><th>Мертві</th><th>Остання помилка</th><th></th></tr>
+  {% for d in destinations %}
+  {% set open = d.circuit_open_until and d.circuit_open_until > now %}
+  <tr>
+    <td>{{ d.name }}<div class="muted">{{ d.event_types|join(", ") or "усі типи" }} · {{ d.source_filter|join(", ") or "усі джерела" }}</div></td>
+    <td class="wrap">{{ d.url }}</td>
+    <td>
+      {% if d.state == "disabled" %}<span class="pill bad">вимкнено</span><div class="muted">{{ d.disabled_reason or "" }}</div>
+      {% elif d.state == "paused" %}<span class="pill warn">на паузі</span>
+      {% elif open %}<span class="pill warn">пауза після збоїв</span><div class="muted">до {{ d.circuit_open_until|dt }}</div>
+      {% else %}<span class="pill ok">працює</span>{% endif %}
+    </td>
+    <td>{{ queue.get((d.id, "pending"), 0) }}</td>
+    <td>{{ queue.get((d.id, "dead"), 0) }}</td>
+    <td class="wrap">{% if d.last_error %}{{ d.last_error }}<div class="muted">{{ ago(d.last_failure_at) }}, поспіль: {{ d.consecutive_failures }}</div>{% else %}—{% endif %}</td>
+    <td class="actions">
+      {% if key.scope == "admin" %}
+      {% if queue.get((d.id, "dead"), 0) %}<form method="post" action="/destinations/{{ d.id }}/retry-dead"><button>Повторити мертві</button></form>{% endif %}
+      {% if d.state == "active" and open %}<form method="post" action="/destinations/{{ d.id }}/state"><input type="hidden" name="state" value="active"><button>Спробувати зараз</button></form>{% endif %}
+      <form method="post" action="/destinations/{{ d.id }}/state">
+        {% if d.state == "active" %}<input type="hidden" name="state" value="paused"><button>Пауза</button>
+        {% else %}<input type="hidden" name="state" value="active"><button>Увімкнути</button>{% endif %}
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">Немає отримувачів: <code>hookgate add-destination</code>.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Джерела</h2>
+<table>
+  <tr><th>Slug</th><th>Схема</th><th>Адреса для провайдера</th><th>Стан</th></tr>
+  {% for s in sources %}
+  <tr><td>{{ s.slug }}<div class="muted">{{ s.name }}</div></td><td>{{ s.scheme }}</td><td class="wrap"><code>{{ base_url }}{{ inbound_path(s) }}</code></td><td>{{ "увімкнено" if s.enabled else "вимкнено" }}</td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">Немає джерел: <code>hookgate add-source</code>.</td></tr>
+  {% endfor %}
+</table>
+
+{% if rejections %}
+<h2>Відхилені запити за добу</h2>
+<table>
+  <tr><th>Коли</th><th>Джерело</th><th>Причина</th><th>Адреса</th></tr>
+  {% for r in rejections %}<tr><td>{{ ago(r.received_at) }}</td><td>{{ r.source_slug }}</td><td>{{ r.reason|reason }}</td><td>{{ r.remote_addr or "—" }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

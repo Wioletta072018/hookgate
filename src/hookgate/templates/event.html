@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ event.id }} · hookgate{% endblock %}
+{% block content %}
+<h1>{{ event.event_type }}</h1>
+<p class="muted">{{ event.id }} · джерело {{ event.source.slug }} · ключ провайдера {{ event.external_id }} · отримано {{ event.received_at|dt }}{% if event.occurred_at %} · сталося {{ event.occurred_at|dt }}{% endif %}</p>
+{% if key.scope == "admin" %}<form method="post" action="/events/{{ event.id }}/replay"><button>Надіслати ще раз усім, кому підходить</button></form>{% endif %}
+
+<h2>Доставки</h2>
+<table>
+  <tr><th>Отримувач</th><th>Стан</th><th>Спроби</th><th>Наступна</th><th>Остання відповідь</th><th></th></tr>
+  {% for d in event.deliveries %}
+  <tr>
+    <td>{{ d.destination.name }}</td>
+    <td><span class="pill {{ {'delivered': 'ok', 'pending': 'warn', 'dead': 'bad'}[d.status] }}">{{ {'delivered': 'доставлено', 'pending': 'чекає', 'dead': 'мертвий'}[d.status] }}</span></td>
+    <td>{{ d.attempt_log|length }}</td>
+    <td>{% if d.status == "pending" %}{{ ago(d.next_attempt_at) }}{% else %}—{% endif %}</td>
+    <td class="wrap">{{ d.last_error or (d.last_status_code or "—") }}</td>
+    <td>{% if key.scope == "admin" and d.status != "pending" %}<form method="post" action="/deliveries/{{ d.id }}/retry"><button>Ще раз</button></form>{% endif %}</td>
+  </tr>
+  {% for a in d.attempt_log %}
+  <tr class="sub"><td colspan="2">спроба {{ a.number }} · {{ a.started_at|dt }}</td><td>{{ a.duration_ms }} мс</td><td>{{ a.status_code or "—" }}</td><td class="wrap" colspan="2">{{ a.error or "" }}{% if a.response_excerpt %}<pre>{{ a.response_excerpt }}</pre>{% endif %}</td></tr>
+  {% endfor %}
+  {% else %}
+  <tr><td colspan="6" class="muted">Жоден отримувач не підписаний на цю подію.</td></tr>
+  {% endfor %}
+</table>
+
+<div class="two">
+  <section><h2>Що отримують ваші сервіси</h2><pre>{{ event.envelope|pretty }}</pre></section>
+  <section><h2>Що надіслав провайдер</h2><p class="muted">{{ event.content_type or "тип не вказано" }}, {{ event.body|length }} байтів</p><pre>{{ event.body|pretty }}</pre></section>
+</div>
+{% endblock %}

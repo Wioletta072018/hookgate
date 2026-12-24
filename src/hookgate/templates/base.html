@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}hookgate{% endblock %}</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header>
+  <strong>hookgate</strong>
+  {% if key %}
+  <nav>
+    <a href="/">Огляд</a>
+    <a href="/events">Події</a>
+    <a href="/dead">Мертві листи</a>
+    <a href="/api/docs">API</a>
+  </nav>
+  <form method="post" action="/logout" class="inline"><span class="muted">{{ key.name }} · {{ key.scope }}</span> <button>Вийти</button></form>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>
