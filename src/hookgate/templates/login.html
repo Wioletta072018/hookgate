@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Вхід · hookgate{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Вхід</h1>
+  <p class="muted">Ключ API створює команда <code>hookgate create-key</code>; для демо його показує <code>make serve</code>.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <label>Ключ API <input name="key" type="password" autocomplete="off" required autofocus></label>
+    <button class="primary">Увійти</button>
+  </form>
+</section>
+{% endblock %}
