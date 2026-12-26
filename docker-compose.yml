@@ -1,0 +1,100 @@
+x-app: &app
+  build: .
+  image: hookgate:local
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    HOOKGATE_DATABASE_URL: postgresql+psycopg://hookgate:${POSTGRES_PASSWORD:-hookgate}@db:5432/hookgate
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  mem_limit: 512m
+  networks:
+    - backend
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hookgate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hookgate}
+      POSTGRES_DB: hookgate
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hookgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+  migrate:
+    <<: *app
+    entrypoint: ["alembic", "upgrade", "head"]
+    command: []
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Receiving webhooks, the API, the dashboard and /metrics. Stateless: more replicas can run
+  # behind the proxy.
+  web:
+    <<: *app
+    command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - backend
+      - frontend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Delivery. Any number of replicas share the queue (FOR UPDATE SKIP LOCKED); on SIGTERM a
+  # worker finishes the requests in flight, so it gets time for the longest delivery timeout.
+  worker:
+    <<: *app
+    command: ["worker"]
+    deploy:
+      replicas: 2
+    stop_grace_period: 60s
+    networks:
+      - backend
+      - frontend  # outbound requests to destinations
+
+  # Events and rejected requests older than HOOKGATE_RETENTION_DAYS are deleted once a day.
+  purge:
+    <<: *app
+    entrypoint: ["sh", "-c"]
+    command: ["while true; do hookgate purge; sleep 86400; done"]
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  pgdata:
