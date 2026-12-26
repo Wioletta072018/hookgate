@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13", "3.14"]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hookgate_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      # .venv from the Python set up above (make would otherwise pick the newest python3.x on PATH).
+      - run: make install BASE_PYTHON=python
+      - run: make lint
+      - run: make typecheck
+      - name: tests (SQLite)
+        run: make test
+      - name: tests (PostgreSQL, several workers and migrations included)
+        run: make test-pg PG_URL=postgresql+psycopg://postgres:postgres@localhost:5432/hookgate_test
+      - name: short load test (real processes)
+        run: make load LOAD_ARGS=--quick
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit && make audit
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t hookgate:ci .
+      - run: docker run --rm hookgate:ci --help
+      - run: docker compose config --quiet
+      - run: HOOKGATE_DOMAIN=example.com docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
